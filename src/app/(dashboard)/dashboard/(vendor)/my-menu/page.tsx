@@ -1,7 +1,4 @@
 
-
-
-
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -304,7 +301,7 @@ export default function VendorMyMenuPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900">
-            My Menu
+            My Items Menu
           </h1>
           <p className="text-sm text-gray-500 mt-1">
             Manage your restaurant menu items and pricing.
@@ -312,7 +309,7 @@ export default function VendorMyMenuPage() {
         </div>
 
         <Link
-          href="/dashboard/add-menu"
+          href="/dashboard/add-item"
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#D91B24] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#b8151d] transition shrink-0"
         >
           <Plus className="h-4 w-4" />

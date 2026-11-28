@@ -487,7 +487,7 @@ export default function AdminDashboard({ userName }: Props) {
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-bold text-gray-900 truncate">
-                  Manage Orders
+                  Manage Customer-Orders
                 </p>
                 <p className="text-xs text-gray-500 truncate">
                   View &amp; update orders
@@ -500,7 +500,7 @@ export default function AdminDashboard({ userName }: Props) {
           </Link>
 
           <Link
-            href="/dashboard"
+            href="/dashboard/users"
             className="group rounded-2xl border border-amber-100 bg-[#FFFBF4] p-4 flex items-center justify-between gap-3 hover:border-amber-200 hover:shadow-2xs transition"
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -522,7 +522,7 @@ export default function AdminDashboard({ userName }: Props) {
           </Link>
 
           <Link
-            href="/dashboard"
+            href="/dashboard/users"
             className="group rounded-2xl border border-emerald-100 bg-[#F5FCF8] p-4 flex items-center justify-between gap-3 hover:border-emerald-200 hover:shadow-2xs transition"
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -544,7 +544,7 @@ export default function AdminDashboard({ userName }: Props) {
           </Link>
 
           <Link
-            href="/browse-menu"
+            href="/dashboard/menu-approvals"
             className="group rounded-2xl border border-purple-100 bg-[#FAF7FF] p-4 flex items-center justify-between gap-3 hover:border-purple-200 hover:shadow-2xs transition"
           >
             <div className="flex items-center gap-3 min-w-0">

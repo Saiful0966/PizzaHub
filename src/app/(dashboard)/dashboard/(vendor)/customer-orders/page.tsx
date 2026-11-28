@@ -227,7 +227,7 @@ export default function CustomerOrdersPage() {
         </div>
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900">
-            My Orders
+            Customer Orders
           </h1>
           <p className="text-sm text-gray-500 mt-0.5">
             Track customer pizza orders and stay updated with the latest status.

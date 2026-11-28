@@ -15,6 +15,7 @@ interface MenuItem {
 
 interface ApiResponse {
   success?: boolean;
+  code?: string;
   message?: string;
   insertedId?: string;
 }
@@ -70,6 +71,15 @@ export default function AddMenuItem() {
       );
 
       const data: ApiResponse = await response.json();
+
+      if (response.status === 403 || data.code === "MENU_LIMIT_REACHED") {
+        const limitMsg =
+          data.message ||
+          "Free limit of 5 menu items reached! Please upgrade your subscription.";
+        toast.error(limitMsg);
+        router.push("/dashboard/subscription");
+        return;
+      }
 
       if (!response.ok) {
         throw new Error(data.message || "Failed to add menu item");
