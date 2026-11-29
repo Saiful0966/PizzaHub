@@ -231,7 +231,7 @@ export default function ManageUsersPage() {
 
   return (
     <div className="space-y-6">
-      {/* Pill Badge + Header */}
+      {/* Pill Badge & Header */}
       <div className="space-y-1.5">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-[#D91B24] border border-rose-100">
           <Users className="h-3.5 w-3.5" />

@@ -29,6 +29,9 @@ interface OrderDoc {
   phone?: string;
   address?: string;
   paymentMethod?: string;
+  paymentStatus?: string;
+  transactionId?: string;
+  stripeSessionId?: string;
   items?: OrderItem[];
   totalAmount?: number;
   status?: string;
@@ -206,6 +209,38 @@ export default function CustomerOrdersPage() {
     return <Clock className="h-3.5 w-3.5 shrink-0" />;
   };
 
+  // Stripe: Paid | Cash on Delivery: Delivered = Paid, Pending/Accepted = Unpaid
+  const renderPaymentBadge = (order: OrderDoc) => {
+    const method = String(order.paymentMethod || "Cash on Delivery")
+      .trim()
+      .toLowerCase();
+    const orderStatus = String(order.status || "Pending")
+      .trim()
+      .toLowerCase();
+    const paymentStatus = String(order.paymentStatus || "")
+      .trim()
+      .toLowerCase();
+
+    const isPaid =
+      method === "stripe" ||
+      paymentStatus === "paid" ||
+      (method === "cash on delivery" && orderStatus === "delivered");
+
+    if (isPaid) {
+      return (
+        <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+          Paid
+        </span>
+      );
+    }
+
+    return (
+      <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
+        Unpaid
+      </span>
+    );
+  };
+
   return (
     <div className="space-y-6">
       {/* Breadcrumb */}
@@ -352,7 +387,7 @@ export default function CustomerOrdersPage() {
                       </h2>
                       {order.customerName && (
                         <span className="text-xs font-medium text-gray-500">
-                          • {order.customerName}
+- {order.customerName}
                         </span>
                       )}
                     </div>
@@ -395,6 +430,8 @@ export default function CustomerOrdersPage() {
 
                 <div className="flex sm:flex-row md:flex-col items-center md:items-end justify-between md:justify-center gap-3 shrink-0">
                   <div className="flex items-center gap-2">
+                    {renderPaymentBadge({ ...order, status: currentStatus })}
+
                     <span
                       className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${getStatusBadgeStyle(
                         currentStatus
@@ -478,9 +515,22 @@ export default function CustomerOrdersPage() {
                 </p>
               )}
               {selectedOrder.paymentMethod && (
-                <p>
+                <p className="flex items-center gap-2 flex-wrap">
                   <span className="font-semibold text-gray-900">Payment:</span>{" "}
-                  {selectedOrder.paymentMethod}
+                  <span>{selectedOrder.paymentMethod}</span>
+                  {renderPaymentBadge(selectedOrder)}
+                </p>
+              )}
+              {/* Allows vendors or admins to verify Stripe payments using the Transaction ID or Session ID. */}
+              {(selectedOrder.transactionId || selectedOrder.stripeSessionId) && (
+                <p className="text-xs text-gray-500 break-all">
+                  <span className="font-semibold text-gray-700">
+                    Transaction ID:
+                  </span>{" "}
+                  <span className="font-mono text-gray-800">
+                    {selectedOrder.transactionId ||
+                      selectedOrder.stripeSessionId}
+                  </span>
                 </p>
               )}
             </div>

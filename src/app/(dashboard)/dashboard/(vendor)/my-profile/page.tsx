@@ -1,29 +1,3 @@
-// import React from 'react';
-
-// const profilePage = () => {
-//     return (
-//         <div>
-//             <h1> my-profile Page </h1>
-//         </div>
-//     );
-// };
-
-// export default profilePage;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 "use client";
 
@@ -359,7 +333,7 @@ export default function VendorMyProfilePage() {
           </button>
         </form>
 
-        {/* Right Card: Change Profile Picture */}
+        {/* Right Card Change Profile Picture */}
         <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-2xs space-y-5">
           <div className="flex items-center gap-2 text-sm font-extrabold text-gray-900">
             <ImagePlus className="h-4 w-4 text-[#D91B24]" />

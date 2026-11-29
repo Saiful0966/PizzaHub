@@ -323,7 +323,7 @@ export default function CustomerProfilePage() {
                 />
               </div>
 
-              {/* Email Address Change hoibo na  disabled  */}
+              {/* Email disabled  */}
               <div>
                 <label
                   htmlFor="profile-email"

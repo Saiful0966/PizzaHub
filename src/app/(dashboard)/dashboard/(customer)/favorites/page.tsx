@@ -257,7 +257,7 @@ export default function FavoritesPage() {
         <span className="text-[#D91B24] font-semibold">Favorites</span>
       </nav>
 
-      {/* Header + Clear All Favorites */}
+      {/* Header & Clear All Favorites */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-[#D91B24] border border-rose-100 shrink-0">

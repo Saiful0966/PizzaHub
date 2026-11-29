@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -38,6 +39,7 @@ interface OrderDoc {
   phone?: string;
   address?: string;
   paymentMethod?: string;
+  paymentStatus?: string;
   items?: OrderItem[];
   totalAmount?: number;
   status?: string;
@@ -226,6 +228,38 @@ export default function CustomerOrdersPage() {
       <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100/90 px-3.5 py-1 text-xs font-semibold text-amber-700">
         <Clock className="h-3.5 w-3.5" />
         <span>Pending</span>
+      </span>
+    );
+  };
+
+  // Stripe: Paid | Cash on Delivery: Delivered = Paid, Pending/Accepted = Unpaid
+  const renderPaymentBadge = (order: OrderDoc) => {
+    const method = String(order.paymentMethod || "Cash on Delivery")
+      .trim()
+      .toLowerCase();
+    const orderStatus = String(order.status || "Pending")
+      .trim()
+      .toLowerCase();
+    const paymentStatus = String(order.paymentStatus || "")
+      .trim()
+      .toLowerCase();
+
+    const isPaid =
+      method === "stripe" ||
+      paymentStatus === "paid" ||
+      (method === "cash on delivery" && orderStatus === "delivered");
+
+    if (isPaid) {
+      return (
+        <span className="inline-flex items-center rounded-full bg-emerald-100/90 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+          Paid
+        </span>
+      );
+    }
+
+    return (
+      <span className="inline-flex items-center rounded-full bg-amber-100/80 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
+        Unpaid
       </span>
     );
   };
@@ -428,7 +462,10 @@ export default function CustomerOrdersPage() {
                   {/* Right Status View Details  Expand Arrow */}
                   <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                     <div className="flex flex-col items-end gap-2">
-                      {renderStatusBadge(order.status)}
+                      <div className="flex items-center gap-1.5">
+                        {renderPaymentBadge(order)}
+                        {renderStatusBadge(order.status)}
+                      </div>
                       <button
                         type="button"
                         onClick={() => toggleExpandOrder(orderKey)}
@@ -522,6 +559,7 @@ export default function CustomerOrdersPage() {
                           <span className="font-semibold text-gray-900">
                             {order.paymentMethod || "Cash on Delivery"}
                           </span>
+                          {renderPaymentBadge(order)}
                         </div>
                       </div>
                     </div>

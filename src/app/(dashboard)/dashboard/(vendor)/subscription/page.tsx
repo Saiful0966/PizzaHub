@@ -1,6 +1,7 @@
+
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
@@ -83,6 +84,9 @@ function SubscriptionContent() {
   const [activePlan, setActivePlan] = useState<PlanId>("free");
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
 
+  // Ref guard to prevent duplicate calls in React Strict Mode.
+  const handledKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!userEmail) return;
     const apiUrl = getCleanApiUrl();
@@ -115,13 +119,37 @@ function SubscriptionContent() {
     const planParam = searchParams.get("plan");
 
     if (isCanceled) {
-      toast.error("Payment was canceled");
+      const cancelKey = "sub-canceled";
+      if (handledKeyRef.current === cancelKey) return;
+      handledKeyRef.current = cancelKey;
+
+      toast.error("Payment was canceled", { id: cancelKey });
+      if (typeof window !== "undefined") {
+        window.history.replaceState({}, "", "/dashboard/subscription");
+      }
       return;
     }
 
     if (isSuccess && sessionId) {
+      const guardKey = `pizzahub_sub_verified_${sessionId}`;
+
+// Prevent duplicate processing of the same sessionId in Strict Mode or on page reload.      if (handledKeyRef.current === guardKey) return;
+      handledKeyRef.current = guardKey;
+
+      if (
+        typeof window !== "undefined" &&
+        window.sessionStorage.getItem(guardKey)
+      ) {
+        window.history.replaceState({}, "", "/dashboard/subscription");
+        return;
+      }
+
       const apiUrl = getCleanApiUrl();
       if (!apiUrl) return;
+
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem(guardKey, "true");
+      }
 
       fetch(`${apiUrl}/verify-subscription-session`, {
         method: "POST",
@@ -137,11 +165,21 @@ function SubscriptionContent() {
                 : "premium";
             setActivePlan(nextPlan);
             toast.success(
-              "Subscription activated! You can now add more menu items."
+              "Subscription activated! You can now add more menu items.",
+              { id: guardKey }
             );
+            if (typeof window !== "undefined") {
+              window.history.replaceState({}, "", "/dashboard/subscription");
+            }
+          } else if (typeof window !== "undefined") {
+            window.sessionStorage.removeItem(guardKey);
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          if (typeof window !== "undefined") {
+            window.sessionStorage.removeItem(guardKey);
+          }
+        });
     }
   }, [searchParams]);
 
@@ -207,7 +245,7 @@ function SubscriptionContent() {
         />
       </div>
 
-      {/* 3 Pricing Cards */}
+      {/*  Pricing Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch pt-2">
         {/* Free Plan */}
         <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-2xs flex flex-col justify-between">
@@ -255,7 +293,7 @@ function SubscriptionContent() {
           </div>
         </div>
 
-        {/* Premium Plan (Most Popular) */}
+        {/* Premium Plan Most Popular */}
         <div className="relative rounded-2xl border-2 border-[#D91B24] bg-gradient-to-b from-[#FFFDFC] to-[#FFF7F5] p-6 shadow-md flex flex-col justify-between">
           <span className="inline-flex items-center gap-1 rounded-full bg-[#D91B24] px-3 py-1 text-[11px] font-bold text-white shadow-2xs absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap">
             <Sparkles className="h-3 w-3" />
