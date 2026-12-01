@@ -14,7 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import toast, { Toaster } from 'react-hot-toast';
-import { authClient } from '@/lib/auth-client';
+import { authClient, signIn } from '@/lib/auth-client';
 
 const SignIn = () => {
   const router = useRouter();
@@ -28,9 +28,18 @@ const SignIn = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  
+    const handleGoogleSignIn = async() => {
+      const resData = await signIn.social({
+        provider:"google"
+      })
+    }
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsSubmitting(true);
+
+
 
     const loadingToast = toast.loading('Signing in...');
 
@@ -138,6 +147,7 @@ const SignIn = () => {
 
             {/* Google Button */}
             <button
+            onClick={handleGoogleSignIn}
               type="button"
               className="w-full flex items-center justify-center gap-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium py-2.5 px-4 rounded-lg text-sm transition shadow-sm mb-5"
             >
