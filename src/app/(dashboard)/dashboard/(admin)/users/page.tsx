@@ -10,6 +10,8 @@ import {
   Users,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { authClient } from "@/lib/auth-client";
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 interface UserDoc {
   _id: string;
@@ -23,11 +25,6 @@ interface UserDoc {
 }
 
 const ROLE_OPTIONS = ["customer", "vendor", "admin"] as const;
-
-const getCleanApiUrl = () => {
-  const raw = process.env.NEXT_PUBLIC_API_URL || "";
-  return raw.replace(/\/+$/, "");
-};
 
 const formatRoleLabel = (role?: string) => {
   const normalized = String(role || "customer")
@@ -69,6 +66,10 @@ function UserAvatarCell({ user }: { user: UserDoc }) {
 }
 
 export default function ManageUsersPage() {
+  // 3. Get the email of the currently logged-in admin.
+  const { data: session } = authClient.useSession();
+  const adminEmail = session?.user?.email || "";
+
   const [users, setUsers] = useState<UserDoc[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -79,7 +80,7 @@ export default function ManageUsersPage() {
     let isMounted = true;
 
     const fetchUsers = async () => {
-      const apiUrl = getCleanApiUrl();
+      const apiUrl = getApiBaseUrl();
       if (!apiUrl) {
         toast.error("API URL is not configured");
         if (isMounted) setLoading(false);
@@ -88,7 +89,13 @@ export default function ManageUsersPage() {
 
       try {
         if (isMounted) setLoading(true);
-        const res = await fetch(`${apiUrl}/users`, { cache: "no-store" });
+
+        //  /users  verify Token 
+        const res = await fetchWithJwt(
+          `${apiUrl}/users`,
+          { cache: "no-store" },
+          adminEmail
+        );
         if (!res.ok) {
           throw new Error("Failed to fetch users");
         }
@@ -109,7 +116,7 @@ export default function ManageUsersPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [adminEmail]);
 
   const totalUsersCount = users.length;
   const activeUsersCount = useMemo(() => users.length, [users]);
@@ -144,7 +151,7 @@ export default function ManageUsersPage() {
   }, [users, searchQuery, selectedRole]);
 
   const handleRoleChange = async (userId: string, nextRole: string) => {
-    const apiUrl = getCleanApiUrl();
+    const apiUrl = getApiBaseUrl();
     if (!apiUrl) return;
 
     const previousUsers = [...users];
@@ -154,11 +161,17 @@ export default function ManageUsersPage() {
 
     try {
       setBusyUserId(userId);
-      const res = await fetch(`${apiUrl}/users/${encodeURIComponent(userId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: nextRole }),
-      });
+
+      //  PATCH /users/:id  verify Token & verifyAdmin
+      const res = await fetchWithJwt(
+        `${apiUrl}/users/${encodeURIComponent(userId)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: nextRole }),
+        },
+        adminEmail
+      );
 
       if (!res.ok) {
         setUsers(previousUsers);
@@ -177,7 +190,7 @@ export default function ManageUsersPage() {
   };
 
   const handleDeleteUser = async (userId: string, targetName?: string) => {
-    const apiUrl = getCleanApiUrl();
+    const apiUrl = getApiBaseUrl();
     if (!apiUrl) return;
 
     const previousUsers = [...users];
@@ -185,9 +198,15 @@ export default function ManageUsersPage() {
 
     try {
       setBusyUserId(userId);
-      const res = await fetch(`${apiUrl}/users/${encodeURIComponent(userId)}`, {
-        method: "DELETE",
-      });
+
+      //  DELETE /users/:id verify Token  verify Admin
+      const res = await fetchWithJwt(
+        `${apiUrl}/users/${encodeURIComponent(userId)}`,
+        {
+          method: "DELETE",
+        },
+        adminEmail
+      );
 
       if (!res.ok) {
         setUsers(previousUsers);

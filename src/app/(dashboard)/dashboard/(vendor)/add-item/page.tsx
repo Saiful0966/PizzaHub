@@ -1,9 +1,12 @@
 
+
 "use client";
 
 import { useState, ChangeEvent, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import { authClient } from "@/lib/auth-client";
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 interface MenuItem {
   name: string;
@@ -22,6 +25,8 @@ interface ApiResponse {
 
 export default function AddMenuItem() {
   const router = useRouter();
+  const { data: session } = authClient.useSession();
+  const userEmail = session?.user?.email || "";
 
   const [formData, setFormData] = useState<MenuItem>({
     name: "",
@@ -35,7 +40,7 @@ export default function AddMenuItem() {
   const [message, setMessage] = useState<string>("");
   const [error, setError] = useState<boolean>(false);
 
-  // Handle Input Change
+  // Handle Input 
   const handleChange = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
   ): void => {
@@ -56,8 +61,12 @@ export default function AddMenuItem() {
     setError(false);
 
     try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/menuitems`,
+      const apiUrl = getApiBaseUrl();
+
+      //  POST /menuitems  verifyToken & verify Vendor Or Admin 
+     
+      const response = await fetchWithJwt(
+        `${apiUrl}/menuitems`,
         {
           method: "POST",
           headers: {
@@ -65,9 +74,11 @@ export default function AddMenuItem() {
           },
           body: JSON.stringify({
             ...formData,
+            ...(userEmail ? { vendorEmail: userEmail } : {}),
             price: Number(formData.price),
           }),
         },
+        userEmail
       );
 
       const data: ApiResponse = await response.json();

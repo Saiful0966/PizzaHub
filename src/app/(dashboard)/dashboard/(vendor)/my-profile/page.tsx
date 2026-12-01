@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { authClient } from "@/lib/auth-client";
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 interface DbUserDoc {
   _id?: string;
@@ -23,11 +24,6 @@ interface DbUserDoc {
   address?: string;
   image?: string;
 }
-
-const getCleanApiUrl = () => {
-  const raw = process.env.NEXT_PUBLIC_API_URL || "";
-  return raw.replace(/\/+$/, "");
-};
 
 const getInitialLetter = (name?: string, email?: string) => {
   const source = (name || email || "V").trim();
@@ -67,11 +63,16 @@ export default function VendorMyProfilePage() {
         setAvatarUrl((prev) => prev || sessionUser.image || "");
       }
 
-      const apiUrl = getCleanApiUrl();
+      const apiUrl = getApiBaseUrl();
       if (!apiUrl || !currentEmail) return;
 
       try {
-        const res = await fetch(`${apiUrl}/users`, { cache: "no-store" });
+        // GET /users  verify Token 
+        const res = await fetchWithJwt(
+          `${apiUrl}/users`,
+          { cache: "no-store" },
+          currentEmail
+        );
         if (!res.ok) return;
         const users: DbUserDoc[] = await res.json();
         const matched = Array.isArray(users)
@@ -138,7 +139,7 @@ export default function VendorMyProfilePage() {
       return;
     }
 
-    const apiUrl = getCleanApiUrl();
+    const apiUrl = getApiBaseUrl();
     if (!apiUrl) {
       toast.error("API URL is not configured");
       return;
@@ -146,17 +147,22 @@ export default function VendorMyProfilePage() {
 
     try {
       setSaving(true);
-      const res = await fetch(`${apiUrl}/users`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: targetEmail,
-          name: fullName.trim(),
-          phone: phone.trim(),
-          address: address.trim(),
-          image: avatarUrl.trim(),
-        }),
-      });
+      //  PATCH /users  verify Token
+      const res = await fetchWithJwt(
+        `${apiUrl}/users`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: targetEmail,
+            name: fullName.trim(),
+            phone: phone.trim(),
+            address: address.trim(),
+            image: avatarUrl.trim(),
+          }),
+        },
+        targetEmail
+      );
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data?.success === false) {

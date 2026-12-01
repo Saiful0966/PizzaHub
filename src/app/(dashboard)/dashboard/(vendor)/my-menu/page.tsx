@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { authClient } from "@/lib/auth-client";
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 interface MenuItemDoc {
   _id: string;
@@ -29,11 +30,6 @@ interface MenuItemDoc {
   vendorEmail?: string;
   createdAt?: string;
 }
-
-const getCleanApiUrl = () => {
-  const raw = process.env.NEXT_PUBLIC_API_URL || "";
-  return raw.replace(/\/+$/, "");
-};
 
 const normalizeStatus = (
   status?: string
@@ -85,7 +81,7 @@ export default function VendorMyMenuPage() {
     let isMounted = true;
 
     const fetchVendorMenus = async () => {
-      const apiUrl = getCleanApiUrl();
+      const apiUrl = getApiBaseUrl();
       if (!apiUrl) {
         toast.error("API URL is not configured");
         if (isMounted) setLoading(false);
@@ -94,6 +90,7 @@ export default function VendorMyMenuPage() {
 
       try {
         if (isMounted) setLoading(true);
+        // GET /menuitems is public, so use the standard fetch().
         const res = await fetch(`${apiUrl}/menuitems`, { cache: "no-store" });
         if (!res.ok) {
           throw new Error("Failed to fetch menu items");
@@ -173,7 +170,7 @@ export default function VendorMyMenuPage() {
     e.preventDefault();
     if (!editingItem) return;
 
-    const apiUrl = getCleanApiUrl();
+    const apiUrl = getApiBaseUrl();
     if (!apiUrl) return;
 
     const parsedPrice = Number(editPrice);
@@ -200,13 +197,15 @@ export default function VendorMyMenuPage() {
 
     try {
       setBusyId(editingItem._id);
-      const res = await fetch(
+      // PATCH /menuitems/:id verifyToken & verify Vendor Or Admin  
+      const res = await fetchWithJwt(
         `${apiUrl}/menuitems/${encodeURIComponent(editingItem._id)}`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(updatedPayload),
-        }
+        },
+        userEmail
       );
 
       if (!res.ok) {
@@ -227,7 +226,7 @@ export default function VendorMyMenuPage() {
   };
 
   const handleDeleteItem = async (item: MenuItemDoc) => {
-    const apiUrl = getCleanApiUrl();
+    const apiUrl = getApiBaseUrl();
     if (!apiUrl) return;
 
     const previousMenus = [...menus];
@@ -235,11 +234,13 @@ export default function VendorMyMenuPage() {
 
     try {
       setBusyId(item._id);
-      const res = await fetch(
+      //  DELETE /menuitems/:id  verifyToken  verify Vendor Or Admin 
+      const res = await fetchWithJwt(
         `${apiUrl}/menuitems/${encodeURIComponent(item._id)}`,
         {
           method: "DELETE",
-        }
+        },
+        userEmail
       );
 
       if (!res.ok) {

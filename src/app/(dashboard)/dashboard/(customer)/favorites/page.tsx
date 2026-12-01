@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { authClient } from "@/lib/auth-client";
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 interface FavoriteItem {
   _id?: string;
@@ -32,6 +34,37 @@ interface FavoriteItem {
 const LOCAL_FAVORITES_KEY = "pizzahub_favorites";
 const LOCAL_CART_KEY = "pizzahub_cart";
 
+//  Helper to extract the unique ID of each favorite item.
+
+const getItemUniqueKey = (item: FavoriteItem, fallbackIndex = 0) => {
+  const idPart = item.itemId || item.id || item._id;
+  if (idPart) return String(idPart).trim().toLowerCase();
+  const namePart = (item.title || item.name || "").trim().toLowerCase();
+  if (namePart) return `${namePart}-${Number(item.price || 0)}`;
+  return `fav-${fallbackIndex}`;
+};
+
+const mergeUniqueFavorites = (
+  apiList: FavoriteItem[],
+  localList: FavoriteItem[]
+): FavoriteItem[] => {
+  const map = new Map<string, FavoriteItem>();
+
+  apiList.forEach((item, idx) => {
+    const key = getItemUniqueKey(item, idx);
+    map.set(key, item);
+  });
+
+  localList.forEach((item, idx) => {
+    const key = getItemUniqueKey(item, idx + apiList.length);
+    if (!map.has(key)) {
+      map.set(key, item);
+    }
+  });
+
+  return Array.from(map.values());
+};
+
 const buildDynamicPizzaTitle = (item: FavoriteItem, index: number) => {
   const rawTitle = (item.title || item.name || "").trim();
   if (rawTitle && !/^https?:\/\//i.test(rawTitle)) {
@@ -51,59 +84,84 @@ const buildDynamicPizzaTitle = (item: FavoriteItem, index: number) => {
 };
 
 export default function FavoritesPage() {
-  const { data: session } = authClient.useSession();
-  const userEmail = session?.user?.email || "";
+  const { data: session, isPending: isSessionPending } =
+    authClient.useSession();
+  const userEmail = (session?.user?.email || "").trim();
 
   const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [clearingAll, setClearingAll] = useState<boolean>(false);
 
+  const syncLocalStorage = (updatedList: FavoriteItem[]) => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem(LOCAL_FAVORITES_KEY, JSON.stringify(updatedList));
+    }
+  };
+
   useEffect(() => {
+    if (isSessionPending) {
+      return;
+    }
+
     let isMounted = true;
 
     const loadFavorites = async () => {
       try {
         if (isMounted) setLoading(true);
 
-        const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || "";
-        const apiUrl = rawApiUrl.replace(/\/+$/, "");
+        let localList: FavoriteItem[] = [];
+        if (typeof window !== "undefined") {
+          try {
+            const savedRaw = localStorage.getItem(LOCAL_FAVORITES_KEY);
+            const parsed = savedRaw ? JSON.parse(savedRaw) : [];
+            if (Array.isArray(parsed)) {
+              localList = parsed;
+            }
+          } catch {
+            localList = [];
+          }
+        }
 
-        if (apiUrl) {
-          const query = userEmail
-            ? `?email=${encodeURIComponent(userEmail)}`
-            : "";
-          const res = await fetch(`${apiUrl}/favorites${query}`, {
-            cache: "no-store",
-          });
+        if (localList.length > 0 && isMounted) {
+          setFavorites(localList);
+        }
+
+        const apiUrl = getApiBaseUrl();
+
+        if (apiUrl && userEmail) {
+          const query = `?email=${encodeURIComponent(userEmail)}`;
+          //  GET /favorites  verify Token
+          
+          const res = await fetchWithJwt(
+            `${apiUrl}/favorites${query}`,
+            { cache: "no-store" },
+            userEmail
+          );
 
           if (res.ok) {
             const data = await res.json();
-            const list = Array.isArray(data)
+            const apiList = Array.isArray(data)
               ? data
               : Array.isArray(data?.favorites)
               ? data.favorites
               : [];
 
-            if (list.length > 0) {
-              if (isMounted) {
-                setFavorites(list);
-                setLoading(false);
-              }
-              return;
-            }
-          }
-        }
+            const finalList =
+              apiList.length > 0
+                ? mergeUniqueFavorites(apiList, localList)
+                : localList;
 
-        if (typeof window !== "undefined") {
-          const savedRaw = localStorage.getItem(LOCAL_FAVORITES_KEY);
-          if (savedRaw) {
-            const parsed = JSON.parse(savedRaw);
-            if (Array.isArray(parsed) && isMounted) {
-              setFavorites(parsed);
+            if (isMounted) {
+              setFavorites(finalList);
+              if (finalList.length > 0) {
+                syncLocalStorage(finalList);
+              }
             }
           } else if (isMounted) {
-            setFavorites([]);
+            setFavorites(localList);
           }
+        } else if (isMounted) {
+          setFavorites(localList);
         }
       } catch (err) {
         console.warn("Error loading favorites:", err);
@@ -126,40 +184,32 @@ export default function FavoritesPage() {
     return () => {
       isMounted = false;
     };
-  }, [userEmail]);
-
-  const syncLocalStorage = (updatedList: FavoriteItem[]) => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem(LOCAL_FAVORITES_KEY, JSON.stringify(updatedList));
-    }
-  };
+  }, [userEmail, isSessionPending]);
 
   const handleRemoveFavorite = async (item: FavoriteItem, index: number) => {
+    const targetKey = getItemUniqueKey(item, index);
     const targetId = item._id || item.itemId || item.id;
     const previousFavorites = [...favorites];
 
-    const updatedFavorites = favorites.filter((fav, idx) => {
-      const favId = fav._id || fav.itemId || fav.id;
-      if (targetId && favId) {
-        return String(favId) !== String(targetId);
-      }
-      return idx !== index;
-    });
+    const updatedFavorites = favorites.filter(
+      (fav, idx) => getItemUniqueKey(fav, idx) !== targetKey
+    );
 
     setFavorites(updatedFavorites);
     syncLocalStorage(updatedFavorites);
     toast.success("Removed from favorites");
 
-    const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || "";
-    const apiUrl = rawApiUrl.replace(/\/+$/, "");
+    const apiUrl = getApiBaseUrl();
 
-    if (apiUrl && targetId) {
+    if (apiUrl && targetId && userEmail) {
       try {
-        await fetch(
+        //  DELETE /favorites/:id verifyToken 
+        await fetchWithJwt(
           `${apiUrl}/favorites/${encodeURIComponent(String(targetId))}${
             userEmail ? `?email=${encodeURIComponent(userEmail)}` : ""
           }`,
-          { method: "DELETE" }
+          { method: "DELETE" },
+          userEmail
         );
       } catch (err) {
         console.warn("Remove favorite API warning:", err);
@@ -178,16 +228,17 @@ export default function FavoritesPage() {
     syncLocalStorage([]);
     toast.success("Cleared all favorites");
 
-    const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || "";
-    const apiUrl = rawApiUrl.replace(/\/+$/, "");
+    const apiUrl = getApiBaseUrl();
 
-    if (apiUrl) {
+    if (apiUrl && userEmail) {
       try {
-        await fetch(
+        //  DELETE /favorites  verify Token 
+        await fetchWithJwt(
           `${apiUrl}/favorites${
             userEmail ? `?email=${encodeURIComponent(userEmail)}` : ""
           }`,
-          { method: "DELETE" }
+          { method: "DELETE" },
+          userEmail
         );
       } catch (err) {
         console.warn("Clear favorites API warning:", err);
@@ -203,7 +254,7 @@ export default function FavoritesPage() {
 
   const handleAddToCart = (item: FavoriteItem, index: number) => {
     const title = buildDynamicPizzaTitle(item, index);
-    const price = Number(item.price || 12.99);
+    const price = Number(item.price ?? 12.99);
     const itemKey = item._id || item.itemId || item.id || `fav-${index}`;
 
     if (typeof window !== "undefined") {
@@ -287,7 +338,7 @@ export default function FavoritesPage() {
       </div>
 
       {/* Favorites Grid */}
-      {loading ? (
+      {loading && favorites.length === 0 ? (
         <div className="rounded-2xl border border-gray-100 bg-white p-12 text-center text-sm text-gray-500">
           Loading your favorite pizzas...
         </div>
@@ -306,7 +357,7 @@ export default function FavoritesPage() {
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
           {favorites.map((item, index) => {
-            const cardKey = item._id || item.itemId || item.id || index;
+            const cardKey = getItemUniqueKey(item, index);
             const title = buildDynamicPizzaTitle(item, index);
             const price = Number(item.price ?? 14.99);
             const oldPrice =

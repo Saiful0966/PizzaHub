@@ -19,6 +19,8 @@ import {
   XCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { authClient } from "@/lib/auth-client";
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 interface MenuItemDoc {
   _id: string;
@@ -45,11 +47,6 @@ interface VendorUserDoc {
 }
 
 const STATUS_OPTIONS = ["Pending", "Approved", "Rejected"] as const;
-
-const getCleanApiUrl = () => {
-  const raw = process.env.NEXT_PUBLIC_API_URL || "";
-  return raw.replace(/\/+$/, "");
-};
 
 const normalizeStatus = (
   status?: string
@@ -82,6 +79,10 @@ const formatDate = (dateStr?: string) => {
 };
 
 export default function MenuApprovalsPage() {
+  // Get the email of the currently logged-in admin.
+  const { data: session } = authClient.useSession();
+  const adminEmail = session?.user?.email || "";
+
   const [menus, setMenus] = useState<MenuItemDoc[]>([]);
   const [users, setUsers] = useState<VendorUserDoc[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -95,7 +96,7 @@ export default function MenuApprovalsPage() {
     let isMounted = true;
 
     const fetchMenusAndUsers = async () => {
-      const apiUrl = getCleanApiUrl();
+      const apiUrl = getApiBaseUrl();
       if (!apiUrl) {
         toast.error("API URL is not configured");
         if (isMounted) setLoading(false);
@@ -106,7 +107,7 @@ export default function MenuApprovalsPage() {
         if (isMounted) setLoading(true);
         const [menusRes, usersRes] = await Promise.all([
           fetch(`${apiUrl}/menuitems`, { cache: "no-store" }),
-          fetch(`${apiUrl}/users`, { cache: "no-store" }),
+          fetchWithJwt(`${apiUrl}/users`, { cache: "no-store" }, adminEmail),
         ]);
 
         if (!menusRes.ok) {
@@ -133,7 +134,7 @@ export default function MenuApprovalsPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [adminEmail]);
 
   const vendorUsers = useMemo(
     () =>
@@ -230,7 +231,7 @@ export default function MenuApprovalsPage() {
     item: MenuItemDoc,
     nextStatus: "Pending" | "Approved" | "Rejected"
   ) => {
-    const apiUrl = getCleanApiUrl();
+    const apiUrl = getApiBaseUrl();
     if (!apiUrl) return;
 
     const previousMenus = [...menus];
@@ -245,13 +246,15 @@ export default function MenuApprovalsPage() {
 
     try {
       setBusyId(item._id);
-      const res = await fetch(
+      // verify Token 
+      const res = await fetchWithJwt(
         `${apiUrl}/menuitems/${encodeURIComponent(item._id)}`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: nextStatus }),
-        }
+        },
+        adminEmail
       );
 
       if (!res.ok) {
@@ -273,7 +276,7 @@ export default function MenuApprovalsPage() {
   };
 
   const handleDeleteMenu = async (item: MenuItemDoc) => {
-    const apiUrl = getCleanApiUrl();
+    const apiUrl = getApiBaseUrl();
     if (!apiUrl) return;
 
     const previousMenus = [...menus];
@@ -284,11 +287,12 @@ export default function MenuApprovalsPage() {
 
     try {
       setBusyId(item._id);
-      const res = await fetch(
+      const res = await fetchWithJwt(
         `${apiUrl}/menuitems/${encodeURIComponent(item._id)}`,
         {
           method: "DELETE",
-        }
+        },
+        adminEmail
       );
 
       if (!res.ok) {

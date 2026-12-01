@@ -22,6 +22,7 @@ import {
   User,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 interface OrderItem {
   itemId?: string;
@@ -85,14 +86,18 @@ export default function CustomerOrdersPage() {
         return;
       }
 
-      const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || "";
-      const apiUrl = rawApiUrl.replace(/\/+$/, "");
+      const apiUrl = getApiBaseUrl();
 
       try {
         if (isMounted) setLoading(true);
-        const res = await fetch(
+
+        // Use fetchWithJwt() instead of the standard fetch():
+        // - It retrieves the token from sessionStorage (or requests one from /jwt using the userEmail if none exists).
+        // - It sends "Authorization: Bearer <token>" in the request headers so the backend's verifyToken middleware can authenticate the request.
+        const res = await fetchWithJwt(
           `${apiUrl}/orders?role=customer&email=${encodeURIComponent(userEmail)}`,
-          { cache: "no-store" }
+          { cache: "no-store" },
+          userEmail
         );
 
         if (!res.ok) {
@@ -136,7 +141,7 @@ export default function CustomerOrdersPage() {
       .toUpperCase()}`;
   };
 
- // Dynamic Tab Counts
+  // Dynamic Tab Counts
   const tabCounts = useMemo(() => {
     const pendingCount = orders.filter((order) => {
       const normalizedStatus = (order.status || "Pending")
@@ -563,6 +568,7 @@ export default function CustomerOrdersPage() {
                         </div>
                       </div>
                     </div>
+                    
 
                     {/* Cart Summary */}
                     <div className="rounded-2xl border border-rose-100/80 bg-[#FFF9F8] p-4 sm:p-5 flex flex-col justify-between space-y-4">

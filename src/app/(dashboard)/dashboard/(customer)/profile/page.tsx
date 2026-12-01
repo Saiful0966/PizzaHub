@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { authClient } from "@/lib/auth-client";
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 interface UserProfileDoc {
   _id?: string;
@@ -24,11 +26,6 @@ interface UserProfileDoc {
 }
 
 const LOCAL_PROFILE_KEY = "pizzahub_customer_profile";
-
-const getCleanApiUrl = () => {
-  const raw = process.env.NEXT_PUBLIC_API_URL || "";
-  return raw.replace(/\/+$/, "");
-};
 
 export default function CustomerProfilePage() {
   const { data: session } = authClient.useSession();
@@ -85,9 +82,14 @@ export default function CustomerProfilePage() {
           }
         }
 
-        const apiUrl = getCleanApiUrl();
+        const apiUrl = getApiBaseUrl();
         if (apiUrl && activeEmail) {
-          const res = await fetch(`${apiUrl}/users`, { cache: "no-store" });
+          //  /users verifyToken 
+          const res = await fetchWithJwt(
+            `${apiUrl}/users`,
+            { cache: "no-store" },
+            activeEmail
+          );
           if (res.ok) {
             const usersData = await res.json();
             const list = Array.isArray(usersData) ? usersData : [];
@@ -132,7 +134,7 @@ export default function CustomerProfilePage() {
       return;
     }
 
-    const maxSizeBytes = 2 * 1024 * 1024; 
+    const maxSizeBytes = 2 * 1024 * 1024;
     if (file.size > maxSizeBytes) {
       toast.error("Image size must be under 2MB");
       return;
@@ -182,21 +184,30 @@ export default function CustomerProfilePage() {
       }
     }
 
-    const apiUrl = getCleanApiUrl();
-    if (apiUrl) {
+    const apiUrl = getApiBaseUrl();
+    if (apiUrl && profilePayload.email) {
       try {
+        //  PATCH /users/:id and  PATCH /users 2 ta  verifyToken  
         if (userId) {
-          await fetch(`${apiUrl}/users/${encodeURIComponent(userId)}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(profilePayload),
-          });
-        } else if (profilePayload.email) {
-          await fetch(`${apiUrl}/users`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(profilePayload),
-          });
+          await fetchWithJwt(
+            `${apiUrl}/users/${encodeURIComponent(userId)}`,
+            {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(profilePayload),
+            },
+            profilePayload.email
+          );
+        } else {
+          await fetchWithJwt(
+            `${apiUrl}/users`,
+            {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(profilePayload),
+            },
+            profilePayload.email
+          );
         }
       } catch (err) {
         console.warn("Backend profile sync warning:", err);
@@ -323,7 +334,7 @@ export default function CustomerProfilePage() {
                 />
               </div>
 
-              {/* Email disabled  */}
+              {/* Email disabled */}
               <div>
                 <label
                   htmlFor="profile-email"

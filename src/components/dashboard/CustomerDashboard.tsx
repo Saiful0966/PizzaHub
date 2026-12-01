@@ -5,6 +5,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ClipboardList, Clock, CheckCircle2, Wallet } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 interface Props {
   userName?: string;
@@ -48,11 +49,11 @@ export default function CustomerDashboardOverview({ userName }: Props) {
 
       try {
         setLoading(true);
-        const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || "";
-        const apiUrl = rawApiUrl.replace(/\/+$/, "");
-        const res = await fetch(
+        const apiUrl = getApiBaseUrl();
+        const res = await fetchWithJwt(
           `${apiUrl}/orders?role=customer&email=${encodeURIComponent(userEmail)}`,
-          { cache: "no-store" }
+          { cache: "no-store" },
+          userEmail
         );
 
         if (!res.ok) {

@@ -13,6 +13,8 @@ import {
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { authClient } from "@/lib/auth-client";
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 interface OrderItem {
   itemId?: string;
@@ -51,6 +53,9 @@ const FALLBACK_PIZZA_NAMES = [
 ];
 
 export default function CustomerOrdersPage() {
+  const { data: session } = authClient.useSession();
+  const userEmail = session?.user?.email || "";
+
   const [orders, setOrders] = useState<OrderDoc[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<FilterTab>("All Orders");
@@ -61,14 +66,17 @@ export default function CustomerOrdersPage() {
     let isMounted = true;
 
     const fetchOrders = async () => {
-      const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || "";
-      const apiUrl = rawApiUrl.replace(/\/+$/, "");
+      const apiUrl = getApiBaseUrl();
 
       try {
         if (isMounted) setLoading(true);
-        const res = await fetch(`${apiUrl}/orders?role=vendor`, {
-          cache: "no-store",
-        });
+
+        //   /orders  verify Token 
+        const res = await fetchWithJwt(
+          `${apiUrl}/orders?role=vendor`,
+          { cache: "no-store" },
+          userEmail
+        );
 
         if (!res.ok) {
           if (isMounted) setOrders([]);
@@ -92,7 +100,7 @@ export default function CustomerOrdersPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [userEmail]);
 
   const handleStatusChange = async (orderId: string, newStatus: string) => {
     const previousOrders = [...orders];
@@ -109,21 +117,29 @@ export default function CustomerOrdersPage() {
 
     try {
       setUpdatingOrderId(orderId);
-      const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || "";
-      const apiUrl = rawApiUrl.replace(/\/+$/, "");
+      const apiUrl = getApiBaseUrl();
 
-      let res = await fetch(`${apiUrl}/orders/${orderId}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus }),
-      });
-
-      if (!res.ok) {
-        res = await fetch(`${apiUrl}/orders/${orderId}`, {
+      //  PATCH /orders/:id/status  verifyToken & verify Vendor Or Admin 
+      let res = await fetchWithJwt(
+        `${apiUrl}/orders/${orderId}/status`,
+        {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: newStatus }),
-        });
+        },
+        userEmail
+      );
+
+      if (!res.ok) {
+        res = await fetchWithJwt(
+          `${apiUrl}/orders/${orderId}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: newStatus }),
+          },
+          userEmail
+        );
       }
 
       if (!res.ok) {
@@ -369,7 +385,7 @@ export default function CustomerOrdersPage() {
                 className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-5"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 min-w-0 flex-1">
-                 {/* Serial Number */}
+                  {/* Serial Number */}
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-rose-50 text-xs font-extrabold text-[#D91B24] border border-rose-100 shrink-0">
                     {serialNumber}
                   </span>
@@ -387,7 +403,7 @@ export default function CustomerOrdersPage() {
                       </h2>
                       {order.customerName && (
                         <span className="text-xs font-medium text-gray-500">
-- {order.customerName}
+                          - {order.customerName}
                         </span>
                       )}
                     </div>

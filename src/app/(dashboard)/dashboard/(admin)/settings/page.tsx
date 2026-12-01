@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
@@ -13,6 +14,8 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { authClient } from "@/lib/auth-client";
+// JWT  Authorization Bearer token
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 interface UserProfileDoc {
   email?: string;
@@ -21,11 +24,6 @@ interface UserProfileDoc {
   address?: string;
   image?: string;
 }
-
-const getCleanApiUrl = () => {
-  const raw = process.env.NEXT_PUBLIC_API_URL || "";
-  return raw.replace(/\/+$/, "");
-};
 
 export default function ProfileSettingsPage() {
   const { data: session } = authClient.useSession();
@@ -46,13 +44,13 @@ export default function ProfileSettingsPage() {
   const resolvedEmail = sessionEmail;
   const resolvedImage = profileImage || sessionImage;
 
-  // MongoDB users 
+  // 2. Retrieve the current user's profile from the protected GET /users endpoint using fetchWithJwt.
   useEffect(() => {
     if (!sessionEmail) return;
-    const apiUrl = getCleanApiUrl();
+    const apiUrl = getApiBaseUrl();
     if (!apiUrl) return;
 
-    fetch(`${apiUrl}/users`, { cache: "no-store" })
+    fetchWithJwt(`${apiUrl}/users`, { cache: "no-store" }, sessionEmail)
       .then((res) => (res.ok ? res.json() : []))
       .then((users: UserProfileDoc[]) => {
         if (!Array.isArray(users)) return;
@@ -80,10 +78,8 @@ export default function ProfileSettingsPage() {
       return;
     }
 
-
     // Max 2MB
-
-    const maxBytes = 2 * 1024 * 1024; 
+    const maxBytes = 2 * 1024 * 1024;
     if (file.size > maxBytes) {
       toast.error("Image size must be 2MB or less");
       return;
@@ -108,7 +104,7 @@ export default function ProfileSettingsPage() {
       return;
     }
 
-    const apiUrl = getCleanApiUrl();
+    const apiUrl = getApiBaseUrl();
     if (!apiUrl) {
       toast.error("API URL is not configured");
       return;
@@ -116,17 +112,22 @@ export default function ProfileSettingsPage() {
 
     try {
       setIsSaving(true);
-      const res = await fetch(`${apiUrl}/users`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: targetEmail,
-          name: resolvedFullName.trim(),
-          phone: phoneNumber.trim(),
-          address: address.trim(),
-          image: resolvedImage,
-        }),
-      });
+      //  verify Token
+      const res = await fetchWithJwt(
+        `${apiUrl}/users`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: targetEmail,
+            name: resolvedFullName.trim(),
+            phone: phoneNumber.trim(),
+            address: address.trim(),
+            image: resolvedImage,
+          }),
+        },
+        targetEmail
+      );
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data?.success === false) {
@@ -201,7 +202,7 @@ export default function ProfileSettingsPage() {
                 </button>
               </div>
 
-              {/*  Input Fields */}
+              {/* Input Fields */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full flex-1">
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1.5">
@@ -225,7 +226,7 @@ export default function ProfileSettingsPage() {
                   </label>
                   <div className="relative">
                     <Mail className="h-4 w-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    {/* Email disabled  */}
+                    {/* Email disabled */}
                     <input
                       type="email"
                       value={resolvedEmail}

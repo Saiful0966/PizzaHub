@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { authClient } from "@/lib/auth-client";
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 interface Props {
   userName?: string;
@@ -48,11 +50,6 @@ interface OrderDoc {
 
 const STATUS_OPTIONS = ["Pending", "Accepted", "Delivered"] as const;
 
-const getCleanApiUrl = () => {
-  const raw = process.env.NEXT_PUBLIC_API_URL || "";
-  return raw.replace(/\/+$/, "");
-};
-
 const buildDynamicPizzaLabel = (
   item: OrderItem | undefined,
   order: OrderDoc,
@@ -84,12 +81,13 @@ export default function AdminDashboard({ userName }: Props) {
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
   const adminDisplayName = userName || session?.user?.name || "Admin";
+  const adminEmail = session?.user?.email || "";
 
   useEffect(() => {
     let isMounted = true;
 
     const fetchAdminOverview = async () => {
-      const apiUrl = getCleanApiUrl();
+      const apiUrl = getApiBaseUrl();
       if (!apiUrl) {
         if (isMounted) setLoading(false);
         return;
@@ -98,9 +96,14 @@ export default function AdminDashboard({ userName }: Props) {
       try {
         if (isMounted) setLoading(true);
 
+        //  /users and /orders  verifyToken 
         const [usersRes, ordersRes] = await Promise.all([
-          fetch(`${apiUrl}/users`, { cache: "no-store" }),
-          fetch(`${apiUrl}/orders?role=admin`, { cache: "no-store" }),
+          fetchWithJwt(`${apiUrl}/users`, { cache: "no-store" }, adminEmail),
+          fetchWithJwt(
+            `${apiUrl}/orders?role=admin`,
+            { cache: "no-store" },
+            adminEmail
+          ),
         ]);
 
         if (usersRes.ok) {
@@ -128,7 +131,7 @@ export default function AdminDashboard({ userName }: Props) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [adminEmail]);
 
   const totalUsersCount = users.length;
   const totalVendorsCount = useMemo(
@@ -151,16 +154,21 @@ export default function AdminDashboard({ userName }: Props) {
       prev.map((o) => (o._id === orderId ? { ...o, status: newStatus } : o))
     );
 
-    const apiUrl = getCleanApiUrl();
+    const apiUrl = getApiBaseUrl();
     if (!apiUrl) return;
 
     try {
       setUpdatingOrderId(orderId);
-      const res = await fetch(`${apiUrl}/orders/${orderId}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus }),
-      });
+      // PATCH /orders/:id/status  verifyToken & verifyVendorOrAdmin ,
+      const res = await fetchWithJwt(
+        `${apiUrl}/orders/${orderId}/status`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: newStatus }),
+        },
+        adminEmail
+      );
 
       if (!res.ok) {
         setOrders(previousOrders);

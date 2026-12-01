@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -14,6 +15,8 @@ import {
   XCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { authClient } from "@/lib/auth-client";
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 type TxStatus = "Pending" | "Approved" | "Rejected";
 
@@ -32,11 +35,6 @@ interface TransactionItem {
   createdAt?: string;
   status?: string;
 }
-
-const getCleanApiUrl = () => {
-  const raw = process.env.NEXT_PUBLIC_API_URL || "";
-  return raw.replace(/\/+$/, "");
-};
 
 const normalizeTxStatus = (status?: string): TxStatus => {
   const s = String(status || "Pending")
@@ -65,6 +63,10 @@ const formatDateTime = (rawDate?: string) => {
 };
 
 export default function AdminTransactionsPage() {
+ //  Get the email of the currently logged-in admin.
+  const { data: session } = authClient.useSession();
+  const adminEmail = session?.user?.email || "";
+
   const [transactions, setTransactions] = useState<TransactionItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<TxStatus>("Pending");
@@ -72,7 +74,7 @@ export default function AdminTransactionsPage() {
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
   const loadTransactions = useCallback(async () => {
-    const apiUrl = getCleanApiUrl();
+    const apiUrl = getApiBaseUrl();
     if (!apiUrl) {
       setLoading(false);
       return;
@@ -80,7 +82,13 @@ export default function AdminTransactionsPage() {
 
     try {
       setLoading(true);
-      const res = await fetch(`${apiUrl}/transactions`, { cache: "no-store" });
+      // GET /transactions is secured with the verifyToken middleware.
+
+      const res = await fetchWithJwt(
+        `${apiUrl}/transactions`,
+        { cache: "no-store" },
+        adminEmail
+      );
       if (!res.ok) {
         throw new Error("Failed to fetch transactions");
       }
@@ -92,7 +100,7 @@ export default function AdminTransactionsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [adminEmail]);
 
   useEffect(() => {
     let active = true;
@@ -133,12 +141,14 @@ export default function AdminTransactionsPage() {
     tx: TransactionItem,
     nextStatus: "Approved" | "Rejected"
   ) => {
-    const apiUrl = getCleanApiUrl();
+    const apiUrl = getApiBaseUrl();
     if (!apiUrl || !tx._id) return;
 
     try {
       setActionLoadingId(tx._id);
-      const res = await fetch(
+      //  PATCH /transactions/:id/status verify Token & verifyAdmin 
+      
+      const res = await fetchWithJwt(
         `${apiUrl}/transactions/${encodeURIComponent(tx._id)}/status`,
         {
           method: "PATCH",
@@ -148,7 +158,8 @@ export default function AdminTransactionsPage() {
             vendorEmail: tx.vendorEmail,
             planId: tx.planId || tx.planName,
           }),
-        }
+        },
+        adminEmail
       );
 
       const data = await res.json().catch(() => ({}));

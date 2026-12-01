@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { authClient } from "@/lib/auth-client";
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 type PlanId = "free" | "premium" | "business";
 
@@ -24,11 +25,6 @@ interface VendorUserDoc {
   subscriptionPlan?: string;
   subscriptionStatus?: string;
 }
-
-const getCleanApiUrl = () => {
-  const raw = process.env.NEXT_PUBLIC_API_URL || "";
-  return raw.replace(/\/+$/, "");
-};
 
 const FREE_PLAN_FEATURES = [
   "Up to 5 active menu items",
@@ -89,10 +85,11 @@ function SubscriptionContent() {
 
   useEffect(() => {
     if (!userEmail) return;
-    const apiUrl = getCleanApiUrl();
+    const apiUrl = getApiBaseUrl();
     if (!apiUrl) return;
 
-    fetch(`${apiUrl}/users`, { cache: "no-store" })
+    //  /users verify Token 
+    fetchWithJwt(`${apiUrl}/users`, { cache: "no-store" }, userEmail)
       .then((res) => (res.ok ? res.json() : []))
       .then((users: VendorUserDoc[]) => {
         if (!Array.isArray(users)) return;
@@ -133,7 +130,8 @@ function SubscriptionContent() {
     if (isSuccess && sessionId) {
       const guardKey = `pizzahub_sub_verified_${sessionId}`;
 
-// Prevent duplicate processing of the same sessionId in Strict Mode or on page reload.      if (handledKeyRef.current === guardKey) return;
+      // Prevent duplicate processing of the same sessionId in Strict Mode or on page reload.
+      if (handledKeyRef.current === guardKey) return;
       handledKeyRef.current = guardKey;
 
       if (
@@ -144,18 +142,24 @@ function SubscriptionContent() {
         return;
       }
 
-      const apiUrl = getCleanApiUrl();
+      const apiUrl = getApiBaseUrl();
       if (!apiUrl) return;
 
       if (typeof window !== "undefined") {
         window.sessionStorage.setItem(guardKey, "true");
       }
 
-      fetch(`${apiUrl}/verify-subscription-session`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId }),
-      })
+      // The Stripe payment verification route (/verify-subscription-session) is JWT-protected.
+      // Use fetchWithJwt() to send the authentication token in the request headers.
+      fetchWithJwt(
+        `${apiUrl}/verify-subscription-session`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId }),
+        },
+        userEmail
+      )
         .then((res) => res.json())
         .then((data) => {
           if (data?.success) {
@@ -181,13 +185,13 @@ function SubscriptionContent() {
           }
         });
     }
-  }, [searchParams]);
+  }, [searchParams, userEmail]);
 
   const handleUpgrade = async (
     plan: "premium" | "business",
     amountCents: number
   ) => {
-    const apiUrl = getCleanApiUrl();
+    const apiUrl = getApiBaseUrl();
     if (!apiUrl) {
       toast.error("API URL is not configured");
       return;
@@ -200,16 +204,21 @@ function SubscriptionContent() {
 
     try {
       setLoadingPlan(plan);
-      const res = await fetch(`${apiUrl}/create-subscription-checkout`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: userEmail,
-          name: userName,
-          plan,
-          amountCents,
-        }),
-      });
+      //  /create-subscription-checkout JWT 
+      const res = await fetchWithJwt(
+        `${apiUrl}/create-subscription-checkout`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: userEmail,
+            name: userName,
+            plan,
+            amountCents,
+          }),
+        },
+        userEmail
+      );
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.url) {

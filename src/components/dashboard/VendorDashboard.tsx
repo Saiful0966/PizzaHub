@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -7,6 +6,7 @@ import Link from "next/link";
 import { Crown, DollarSign, ShoppingBag, UtensilsCrossed } from "lucide-react";
 import toast from "react-hot-toast";
 import { authClient } from "@/lib/auth-client";
+import { fetchWithJwt, getApiBaseUrl } from "@/lib/jwt-auth";
 
 interface Props {
   userName?: string;
@@ -66,19 +66,25 @@ export default function VendorDashboard({ userName }: Props) {
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
   const displayVendorName = userName || session?.user?.name || "Vendor";
+  const vendorEmail = session?.user?.email || "";
 
   useEffect(() => {
     let isMounted = true;
 
     const fetchVendorDashboardData = async () => {
-      const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || "";
-      const apiUrl = rawApiUrl.replace(/\/+$/, "");
+      const apiUrl = getApiBaseUrl();
 
       try {
         if (isMounted) setLoading(true);
 
+        //  /orders fetchWithJwt Authorization: Bearer <token>
+        //  /menuitems is a public route, so the standard fetch() is sufficient.
         const [ordersRes, menuRes] = await Promise.all([
-          fetch(`${apiUrl}/orders?role=vendor`, { cache: "no-store" }),
+          fetchWithJwt(
+            `${apiUrl}/orders?role=vendor`,
+            { cache: "no-store" },
+            vendorEmail
+          ),
           fetch(`${apiUrl}/menuitems`, { cache: "no-store" }),
         ]);
 
@@ -108,7 +114,7 @@ export default function VendorDashboard({ userName }: Props) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [vendorEmail]);
 
   const handleStatusChange = async (orderId: string, newStatus: string) => {
     const previousOrders = [...orders];
@@ -121,14 +127,18 @@ export default function VendorDashboard({ userName }: Props) {
 
     try {
       setUpdatingOrderId(orderId);
-      const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || "";
-      const apiUrl = rawApiUrl.replace(/\/+$/, "");
+      const apiUrl = getApiBaseUrl();
 
-      const res = await fetch(`${apiUrl}/orders/${orderId}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus }),
-      });
+      //  PATCH /orders/:id/status  verifyToken & verify Vendor Or Admin 
+      const res = await fetchWithJwt(
+        `${apiUrl}/orders/${orderId}/status`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: newStatus }),
+        },
+        vendorEmail
+      );
 
       if (!res.ok) {
         throw new Error("Failed to update status");
