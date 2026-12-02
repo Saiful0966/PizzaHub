@@ -88,7 +88,6 @@ export async function fetchWithJwt(
 
   let response = await buildRequest(token);
 
-  // যদি 401 আসে এবং email জানা থাকে, তাহলে নতুন টোকেন নিয়ে একবার রিট্রাই করবে
   if (response.status === 401 && cleanEmail) {
     clearJwtToken();
     token = await requestFreshJwtToken(cleanEmail);
