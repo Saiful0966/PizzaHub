@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import { FaGoogle } from "react-icons/fa";
 import toast, { Toaster } from "react-hot-toast";
-import { authClient, signIn, signUp } from "@/lib/auth-client";
+import { authClient, signIn } from '@/lib/auth-client';
+
 
 const SignUp = () => {
   const router = useRouter();
@@ -40,10 +41,11 @@ const SignUp = () => {
   const hasLowercase = /[a-z]/.test(formData.password);
 
   const handleGoogleSignUp = async () => {
-    const resData = await signIn.social({
-      provider: "google",
-    });
-  };
+  await authClient.signIn.social({
+    provider: "google",
+    callbackURL: "/", 
+  });
+ };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();

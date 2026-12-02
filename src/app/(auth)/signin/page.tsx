@@ -29,11 +29,12 @@ const SignIn = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   
-    const handleGoogleSignIn = async() => {
-      const resData = await signIn.social({
-        provider:"google"
-      })
-    }
+    const handleGoogleSignIn = async () => {
+      await authClient.signIn.social({
+        provider: "google",
+        callbackURL: "/", 
+      });
+     };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
